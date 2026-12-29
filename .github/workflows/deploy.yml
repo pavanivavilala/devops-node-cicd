@@ -1,44 +1,118 @@
-name: Build, Push & Deploy to Azure VM
+name: Build, Test, Push & Deploy to Azure VM
 
 on:
   push:
     branches:
       - main
 
-permissions:
-  contents: read
-  packages: write
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  build-and-deploy:
+  test-build-push:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     steps:
-      - name: Checkout Source Code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Log in to GitHub Container Registry (GHCR)
+      - name: Set up Node.js 26 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies & run automated tests
+        run: |
+          npm ci
+          npm test
+
+      - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
-          registry: ghcr.io
+          registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and Push Docker Image to GHCR
+      - name: Build and push Docker image (Commit SHA + latest)
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          tags: ghcr.io/pavanivavilala/devops-node-cicd:latest
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
 
-      - name: Deploy Updated Container to Azure VM via SSH
-        uses: appleboy/ssh-action@v1.0.3
+  deploy:
+    needs: test-build-push
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Copy compose.yaml to Azure VM via SCP
+        uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
-          password: ${{ secrets.VM_PASSWORD }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          source: "compose.yaml"
+          target: "~/my-app"
+
+      - name: Deploy with Health Check & Automatic Rollback
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          IMAGE_REPO: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          NEW_TAG: ${{ github.sha }}
+        envs: GHCR_TOKEN,GHCR_USER,IMAGE_REPO,NEW_TAG
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
           script: |
+            set -euo pipefail
             cd ~/my-app
-            git pull origin main
-            sudo docker compose pull
-            sudo docker compose up -d
+
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+
+            # Save currently running image tag for rollback
+            PREV_IMAGE=$(docker inspect --format='{{.Config.Image}}' devops-node-app 2>/dev/null || echo "")
+            PREV_TAG=""
+            if [[ -n "$PREV_IMAGE" && "$PREV_IMAGE" == *:* ]]; then
+              PREV_TAG="${PREV_IMAGE##*:}"
+            fi
+
+            echo "Deploying commit image: ${IMAGE_REPO}:${NEW_TAG}"
+            IMAGE_TAG="$NEW_TAG" docker compose pull
+            IMAGE_TAG="$NEW_TAG" docker compose up -d --remove-orphans
+
+            # Post-deployment health check (retry up to 10 times)
+            HEALTHY=false
+            for i in {1..10}; do
+              if curl -fsS http://localhost:3000/health | grep -q '"status":"OK"'; then
+                HEALTHY=true
+                break
+              fi
+              echo "Waiting for /health check ($i/10)..."
+              sleep 2
+            done
+
+            if [ "$HEALTHY" != "true" ]; then
+              echo "ERROR: Health check failed for ${NEW_TAG}!"
+              if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$NEW_TAG" ]; then
+                echo "Rolling back to previous image tag: ${PREV_TAG}"
+                IMAGE_TAG="$PREV_TAG" docker compose up -d --remove-orphans
+              fi
+              exit 1
+            fi
+
+            echo "Deployment successful and /health verified!"
+            docker image prune -f
