@@ -3,7 +3,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.get('/', (req, res) => {
-  res.send('Hello! My Node.js App is working!');
+ res.send('Hello! Live Automated Deployment via CI/CD is working!');
+
 });
 
 app.get('/health', (req, res) => {
