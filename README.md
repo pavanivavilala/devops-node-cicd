@@ -1,7 +1,7 @@
 # End-to-End DevOps CI/CD Pipeline: Node.js, Docker, GHCR & Cloud VM
 
 **Author:** Pavani Kumari  
-**GitHub Repository:** https://github.com  
+**GitHub Repository:** https://github.com/pavanivavilala/devops-node-cicd  
 
 ---
 
