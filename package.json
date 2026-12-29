@@ -1,7 +1,7 @@
 {
   "name": "devops-node-cicd",
-  "version": "1.1.0",
-  "description": "End-to-End DevOps CI/CD Pipeline with Node.js 26 LTS, Docker, GHCR, and Azure VM",
+  "version": "1.2.0",
+  "description": "End-to-End DevOps CI/CD Pipeline with Node.js 26 LTS, Express 5, Docker, GHCR, and Azure VM",
   "main": "index.js",
   "engines": {
     "node": ">=26.0.0"
@@ -11,6 +11,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "express": "^5.1.0"
   }
 }
