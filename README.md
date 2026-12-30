@@ -1,55 +1,48 @@
-End-to-End DevOps CI/CD Pipeline (Node.js 26 LTS + Express 5 + Docker + GHCR + Azure VM)
+# Node.js 26 LTS CI/CD Pipeline on Azure VM
 
-This project demonstrates a production-grade CI/CD pipeline that automatically tests, scans, containerizes, and deploys a Node.js Express 5 application to an Azure Ubuntu VM using GitHub Actions and GitHub Container Registry (GHCR).
+Automated deployment pipeline for an Express 5 web service using Docker, GHCR, and GitHub Actions.
 
-Architecture Overview
+## Pipeline Flow
 
-1. Source Control: Code changes pushed to the main branch on GitHub trigger the workflow (protected by concurrency control).
-2. Continuous Integration (CI) & Security Scanning: GitHub Actions runs automated tests (npm test) on Node.js 26 LTS, builds a lightweight node:26-alpine Docker image (with a native HEALTHCHECK and non-root USER node), scans it for CRITICAL vulnerabilities using Trivy, tags it with both the unique commit SHA (github.sha) and latest, and pushes it to GHCR.
-3. Continuous Deployment (CD) & Rollback: Using SSH key-based authentication (VM_SSH_KEY) and host fingerprint verification (VM_SSH_FINGERPRINT), GitHub Actions copies compose.yaml to the Azure VM, logs into GHCR, pulls the specific commit image, restarts the container via Docker Compose, and verifies /health with request timeouts. If startup or health checks fail, it automatically rolls back to the previous working image tag and re-verifies /health.
+1. **Automated Testing:** Runs `npm test` on Node.js 26 LTS when code reaches `main`.
+2. **Container Build & Scan:** Builds a `node:26-alpine` image (`USER node`, native `HEALTHCHECK`), scans for critical CVEs via Trivy, and pushes commit-tagged images to GHCR.
+3. **Zero-Downtime Rollout:** Connects over SSH (`VM_SSH_KEY` + `VM_SSH_FINGERPRINT`), pulls the new image, restarts Docker Compose, and verifies `/health`. Rolls back automatically on startup or health failure.
 
-Prerequisites & Setup
+## Repository Layout
 
+* `index.js` — Express 5 server (`/` and `/health`)
+* `index.test.js` — Automated HTTP endpoint tests
+* `Dockerfile` — Non-root Alpine image with `HEALTHCHECK`
+* `compose.yaml` — Service runtime configuration
+* `.github/workflows/deploy.yml` — CI/CD workflow
+* `evidence/` — Test execution logs
 
-1. Azure VM Setup (Docker & Docker Compose Only)
+## Azure VM Setup (Ubuntu)
 
-Note: Installing Node.js directly on the production Azure VM is not mandatory because the application runs inside a self-contained node:26-alpine Docker container. Only Docker Engine and the Docker Compose plugin are required on the VM.
-Run these official commands on Ubuntu to install Docker:
-bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl
+> **Note:** Node.js is not required on the production host because the runtime is packaged inside Docker.
+
+Install Docker Engine using the [official Docker Ubuntu guide](https://docker.com "Docker Engine Ubuntu installation guide"):
+
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl
 sudo install -m 0755 -d /etc/apt/keyrings
 sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 sudo chmod a+r /etc/apt/keyrings/docker.asc
-
-echo \
-  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \
-  $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
-  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 sudo usermod -aG docker $USER
-Use code with caution.
 
-2. Local Development Setup (Optional — Node.js 26 LTS)
+```
 
-If you want to run or test the app locally outside Docker, install Node.js 26 LTS:
-bash
-npm ci
-npm test
-npm start
-Use code with caution.
+## Required GitHub Secrets
 
-3. GitHub Repository Secrets
+* `VM_HOST` — Azure VM public IP
+* `VM_USER` — VM login username (`ubuntu`)
+* `VM_SSH_KEY` — Ed25519 private key
+* `VM_SSH_FINGERPRINT` — VM host SHA256 fingerprint
 
-Configure the following secrets under Settings → Secrets and variables → Actions:
-• VM_HOST: Public IP address of the Azure VM
-• VM_USER: SSH username (e.g., ubuntu)
-• VM_SSH_KEY: Private Ed25519 SSH key matching ~/.ssh/authorized_keys on the VM
-• VM_SSH_FINGERPRINT: SHA256 host key fingerprint of the Azure VM (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub)
+## Endpoints
 
-Endpoints
+* `GET /` — Returns status message
+* `GET /health` — Returns `{"status":"OK"}`
 
-• GET / — Returns application welcome message
-• GET /health — Returns {"status":"OK"} used by the Docker HEALTHCHECK and CI/CD post-deployment verification
