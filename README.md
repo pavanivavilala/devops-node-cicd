@@ -1,4 +1,6 @@
-# Node.js 26 LTS CI/CD Pipeline on Azure VM
+# End-to-End DevOps CI/CD Pipeline
+
+
 
 Automated deployment pipeline for an Express 5 web service using Docker, GHCR, and GitHub Actions.
 
