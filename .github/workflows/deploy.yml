@@ -79,7 +79,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Backup existing compose.yaml on Azure VM before SCP
-        uses: appleboy/ssh-action@00926161411457d2930b7a3c74a49b036c6371b7 # v1.1.0
+        uses: appleboy/ssh-action@v1.2.2
         with:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
@@ -92,7 +92,7 @@ jobs:
             fi
 
       - name: Copy updated compose.yaml to Azure VM via SCP
-        uses: appleboy/scp-action@185239892072227f776c74a49b036c74a49b036c6371b7 # v0.1.7
+        uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
@@ -102,7 +102,7 @@ jobs:
           target: "~/app"
 
       - name: Deploy, verify health & handle rollback with credential cleanup
-        uses: appleboy/ssh-action@00926161411457d2930b7a3c74a49b036c6371b7 # v1.1.0
+        uses: appleboy/ssh-action@v1.2.2
         with:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
@@ -169,3 +169,4 @@ jobs:
             rm -f compose.yaml.bak
             docker image prune -f
             echo "✅ Deployment succeeded and /health verified for $NEW_TAG!"
+
