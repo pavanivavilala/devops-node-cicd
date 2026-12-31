@@ -126,6 +126,7 @@ jobs:
               fi
               if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$NEW_TAG" ]; then
                 echo "Rolling back image to tag: $PREV_TAG"
+                docker rm -f node-cicd-app || true
                 if ! IMAGE_TAG="$PREV_TAG" docker compose up -d; then
                   echo "❌ CRITICAL: Rollback container startup failed!"
                   exit 1
@@ -146,6 +147,7 @@ jobs:
             }
 
             docker pull ghcr.io/pavanivavilala/devops-node-cicd:$NEW_TAG
+            docker rm -f node-cicd-app || true
 
             if ! IMAGE_TAG="$NEW_TAG" docker compose up -d; then
               echo "❌ Docker Compose startup failed!"
@@ -169,4 +171,3 @@ jobs:
             rm -f compose.yaml.bak
             docker image prune -f
             echo "✅ Deployment succeeded and /health verified for $NEW_TAG!"
-
