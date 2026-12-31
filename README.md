@@ -7,8 +7,8 @@ Automated deployment pipeline for an Express 5 web service using Docker, GHCR, a
 ## Pipeline Flow
 
 1. **Automated Testing:** Runs `npm test` on Node.js 26 LTS when code reaches `main`.
-2. **Container Build & Scan:** Builds a `node:26-alpine` image (`USER node`, native `HEALTHCHECK`), scans for critical CVEs via Trivy, and pushes commit-tagged images to GHCR.
-3. **Zero-Downtime Rollout:** Connects over SSH (`VM_SSH_KEY` + `VM_SSH_FINGERPRINT`), pulls the new image, restarts Docker Compose, and verifies `/health`. Rolls back automatically on startup or health failure.
+2.  **Container Build & Scan:** Builds a `node:26-alpine` image (`USER node`, native `HEALTHCHECK`), scans for high and critical CVEs via Trivy, and pushes commit-tagged images to GHCR.
+3. **Automated Rollout & Rollback:** Connects over SSH (`VM_SSH_KEY` + `VM_SSH_FINGERPRINT`), pulls the new image, restarts Docker Compose, and verifies `/health`. Rolls back automatically on startup or health failure.
 
 ## Repository Layout
 
